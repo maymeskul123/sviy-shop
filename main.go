@@ -302,6 +302,9 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		"SelectedCat": selectedCat,
 		"Success":     r.URL.Query().Get("ordered") == "1",
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	homeTmpl.Execute(w, data)
+
 	homeTmpl.Execute(w, data)
 }
 
@@ -381,13 +384,13 @@ apiURL := "https://api." + "telegram.org/bot" + token + "/sendMessage"
 http.PostForm(apiURL, url.Values{"chat_id": {chatID}, "text": {text}})
 }
 var homeTmpl = template.Must(template.New("index").Parse(`
-
-
-
-
-SVIY — Зоотовари від українських виробників
-
-
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>SVIY — Зоотовари від українських виробників</title>
+	<style>
 body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
 header { background: #1e293b; color: #fff; padding: 1.5rem 1rem; text-align: center; }
 header h1 { margin: 0; font-size: 1.8rem; letter-spacing: 1px; }
@@ -412,111 +415,100 @@ form { display: flex; flex-direction: column; gap: 0.45rem; border-top: 1px soli
 input { padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; }
 button { background: #2563eb; color: #fff; border: none; padding: 0.7rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
 button:hover { background: #1d4ed8; }
+	</style>
+</head>
+<body>
+	<header>
+		<h1>SVIY.PP.UA</h1>
+		<p>Турбота про свого хвостатого • Українське виробництво</p>
+		<div class="badges">
+			<span>📦 Відправка Новою Поштою</span>
+			<span>💳 Оплата при отриманні (накладений платіж)</span>
+			<span>🇺🇦 Підтримуємо українських виробників</span>
+		</div>
+	</header>
+	<div class="container">
+		{{if .Success}}
+			<div class="alert">✅ Дякуємо! Ваше замовлення прийнято. Менеджер зв'яжеться з вами найближчим часом.</div>
+		{{end}}
+		{{if .Categories}}
+		<div class="cats">
+			<a href="/" class="cat-btn {{if eq .SelectedCat ""}}active{{end}}">Усі товари</a>
+			{{range .Categories}}
+				<a href="/?cat={{.}}" class="cat-btn {{if eq $.SelectedCat .}}active{{end}}">{{.}}</a>
+			{{end}}
+		</div>
+		{{end}}
+		<div class="grid">
+			{{range .Products}}
+			<div class="card">
+				<a href="/product/{{.Slug}}"><img src="{{.ImageURL}}" alt="{{.Title}}" loading="lazy"></a>
+				<div class="card-body">
+					<span class="cat">{{.Category}}</span>
+					<div class="title"><a href="/product/{{.Slug}}">{{.Title}}</a></div>
+					<div class="desc">{{.Description}}</div>
+					<div class="price">{{.PriceUAH}} грн</div>
+					<form method="POST" action="/order">
+						<input type="hidden" name="product_id" value="{{.ID}}">
+						<input type="text" name="name" placeholder="Ваше ім'я та прізвище" required>
+						<input type="tel" name="phone" placeholder="+380..." required>
+						<input type="text" name="city" placeholder="Місто (напр. Одеса)" required>
+						<input type="text" name="branch" placeholder="Відділення Нової Пошти №" required>
+						<button type="submit">Замовити без передоплати</button>
+					</form>
+				</div>
+			</div>
+			{{end}}
+		</div>
+	</div>
+</body>
+</html>`))
 
-
-SVIY.PP.UA
-Турбота про свого хвостатого • Українське виробництво
-📦 Відправка Новою Поштою
-💳 Оплата при отриманні (накладений платіж)
-🇺🇦 Підтримуємо українських виробників
-
-
-
-{{if .Success}}
-✅ Дякуємо! Ваше замовлення прийнято. Менеджер зв'яжеться з вами найближчим часом.
-{{end}}
-{{if .Categories}}
-
-<a href="/" class="cat-btn {{if eq .SelectedCat ""}}active{{end}}">Усі товари
-{{range .Categories}}
-{{.}}
-{{end}}
-
-{{end}}
-
-{{range .Products}}
-
-
-
-{{.Category}}
-{{.Title}}
-{{.Description}}
-{{.PriceUAH}} грн
-
-
-
-
-
-
-Замовити без передоплати
-
-
-
-{{end}}
-
-
-
-`))
-var productTmpl = template.Must(template.New("product").Parse(`
-
-
-
-
-{{.Title}} — купити в Україні | SVIY.PP.UA
-
-
-{
-"@context": "schema.org",
-"@type": "Product",
-"name": "{{.Title}}",
-"image": ["{{.ImageURL}}"],
-"description": "{{.Description}}",
-"sku": "{{.ExternalID}}",
-"offers": {
-"@type": "Offer",
-"priceCurrency": "UAH",
-"price": "{{.PriceUAH}}",
-"availability": "schema.org"
-}
-}
-
-
-body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
-header { background: #1e293b; color: #fff; padding: 1rem; text-align: center; }
-header a { color: #fff; text-decoration: none; font-weight: 800; font-size: 1.4rem; }
-.container { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
-.back { display: inline-block; margin-bottom: 1rem; color: #2563eb; text-decoration: none; font-weight: 600; }
-.box { background: #fff; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 10px rgba(0,0,0,0.06); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2rem; }
-img { width: 100%; max-height: 360px; object-fit: contain; }
-.cat { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 700; }
-h1 { font-size: 1.5rem; margin: 0.5rem 0; }
-.price { font-size: 1.8rem; font-weight: 800; color: #16a34a; margin: 1rem 0; }
-.desc { color: #334155; line-height: 1.5; margin-bottom: 1.5rem; }
-form { display: flex; flex-direction: column; gap: 0.6rem; }
-input { padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
-button { background: #2563eb; color: #fff; border: none; padding: 0.85rem; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 1rem; }
-
-
-SVIY.PP.UA
-← Повернутися до каталогу
-
-
-
-{{.Category}}
-{{.Title}}
-{{.PriceUAH}} грн
-{{.Description}}
-
-
-
-
-
-
-Оформити замовлення (Нова Пошта)
-
-
-
-
-
-`))
-
+var productTmpl = template.Must(template.New("product").Parse(`<!DOCTYPE html>
+<html lang="uk">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{.Title}} — купити в Україні | SVIY.PP.UA</title>
+	<meta name="description" content="{{.Title}} за ціною {{.PriceUAH}} грн. {{.Description}} Доставка Новою Поштою без передоплати.">
+	<style>
+		body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+		header { background: #1e293b; color: #fff; padding: 1rem; text-align: center; }
+		header a { color: #fff; text-decoration: none; font-weight: 800; font-size: 1.4rem; }
+		.container { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+		.back { display: inline-block; margin-bottom: 1rem; color: #2563eb; text-decoration: none; font-weight: 600; }
+		.box { background: #fff; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 10px rgba(0,0,0,0.06); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2rem; }
+		img { width: 100%; max-height: 360px; object-fit: contain; }
+		.cat { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 700; }
+		h1 { font-size: 1.5rem; margin: 0.5rem 0; }
+		.price { font-size: 1.8rem; font-weight: 800; color: #16a34a; margin: 1rem 0; }
+		.desc { color: #334155; line-height: 1.5; margin-bottom: 1.5rem; }
+		form { display: flex; flex-direction: column; gap: 0.6rem; }
+		input { padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+		button { background: #2563eb; color: #fff; border: none; padding: 0.85rem; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 1rem; }
+	</style>
+</head>
+<body>
+	<header><a href="/">SVIY.PP.UA</a></header>
+	<div class="container">
+		<a href="/" class="back">← Повернутися до каталогу</a>
+		<div class="box">
+			<div><img src="{{.ImageURL}}" alt="{{.Title}}"></div>
+			<div>
+				<span class="cat">{{.Category}}</span>
+				<h1>{{.Title}}</h1>
+				<div class="price">{{.PriceUAH}} грн</div>
+				<div class="desc">{{.Description}}</div>
+				<form method="POST" action="/order">
+					<input type="hidden" name="product_id" value="{{.ID}}">
+					<input type="text" name="name" placeholder="Ваше ім'я та прізвище" required>
+					<input type="tel" name="phone" placeholder="+380..." required>
+					<input type="text" name="city" placeholder="Місто (напр. Одеса)" required>
+					<input type="text" name="branch" placeholder="Відділення Нової Пошти №" required>
+					<button type="submit">Оформити замовлення (Нова Пошта)</button>
+				</form>
+			</div>
+		</div>
+	</div>
+</body>
+</html>`))
