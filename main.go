@@ -333,6 +333,19 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 
 	supportUser := strings.TrimPrefix(os.Getenv("TG_SUPPORT_USER"), "@")
 
+	var pageNumbers []int
+	startPage := page - 2
+	if startPage < 1 {
+		startPage = 1
+	}
+	endPage := page + 2
+	if endPage > totalPages {
+		endPage = totalPages
+	}
+	for i := startPage; i <= endPage; i++ {
+		pageNumbers = append(pageNumbers, i)
+	}
+	
 	data := map[string]any{
 		"Products":    products,
 		"Categories":  categories,
@@ -345,6 +358,9 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		"TotalCount":  totalCount,
 		"SupportUser": supportUser,
 		"Success":     r.URL.Query().Get("ordered") == "1",
+		"PageNumbers": pageNumbers,
+		"ShowFirst":   startPage > 1,
+		"ShowLast":    endPage < totalPages,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homeTmpl.Execute(w, data)
