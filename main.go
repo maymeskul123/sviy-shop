@@ -357,12 +357,12 @@ func handleOrder(w http.ResponseWriter, r *http.Request) {
 
 var extID, productTitle string
 var price int
-err := db.QueryRow(r.Context(), SELECT COALESCE(external_id, ''), title, price_uah FROM products WHERE id = $1, productID).Scan(&extID, &productTitle, &price)
+err := db.QueryRow(r.Context(), `SELECT COALESCE(external_id, ''), title, price_uah FROM products WHERE id = $1`, productID).Scan(&extID, &productTitle, &price)
 if err != nil {
 http.Error(w, "Product not found", 400)
 return
 }
-_, err = db.Exec(r.Context(),  INSERT INTO orders (product_id, customer_name, customer_phone, delivery_city, nova_poshta_branch) VALUES ($1, $2, $3, $4, $5), productID, name, phone, city, branch)
+_, err = db.Exec(r.Context(),  `INSERT INTO orders (product_id, customer_name, customer_phone, delivery_city, nova_poshta_branch) VALUES ($1, $2, $3, $4, $5)`, productID, name, phone, city, branch)
 if err != nil {
 http.Error(w, "Failed to save order", 500)
 return
