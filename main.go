@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/xml"
+	"embed"
 	"fmt"
 	"html"
 	"html/template"
@@ -252,13 +253,28 @@ func makeSlug(title, extID string) string {
 	return fmt.Sprintf("%s-%s", slug, strings.ToLower(extID))
 }
 
+//go:embed home.html product.html
+var templatesFS embed.FS
+
+var (
+	homeTmpl    = template.Must(template.ParseFS(templatesFS, "home.html"))
+	productTmpl = template.Must(template.ParseFS(templatesFS, "product.html"))
+)
+
 func handleHome(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
 
-	selectedCat := r.URL.Query().Get("cat")
+	selectedCat := strings.TrimSpace(r.URL.Query().Get("cat"))
+	searchQuery := strings.TrimSpace(r.URL.Query().Get("q"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	perPage := 36
+	offset := (page - 1) * perPage
 
 	catRows, err := db.Query(r.Context(), `SELECT DISTINCT category FROM products WHERE in_stock = TRUE ORDER BY category`)
 	var categories []string
@@ -272,16 +288,35 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var rowsQuery string
+	whereClauses := []string{"in_stock = TRUE"}
 	var args []any
+	argIdx := 1
+
 	if selectedCat != "" {
-		rowsQuery = `SELECT id, title, slug, category, description, price_uah, image_url FROM products WHERE in_stock = TRUE AND category = $1 ORDER BY id DESC LIMIT 120`
+		whereClauses = append(whereClauses, fmt.Sprintf("category = $%d", argIdx))
 		args = append(args, selectedCat)
-	} else {
-		rowsQuery = `SELECT id, title, slug, category, description, price_uah, image_url FROM products WHERE in_stock = TRUE ORDER BY id DESC LIMIT 120`
+		argIdx++
+	}
+	if searchQuery != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("(title ILIKE $%d OR description ILIKE $%d)", argIdx, argIdx))
+		args = append(args, "%"+searchQuery+"%")
+		argIdx++
 	}
 
-	rows, err := db.Query(r.Context(), rowsQuery, args...)
+	whereSQL := strings.Join(whereClauses, " AND ")
+
+	var totalCount int
+	_ = db.QueryRow(r.Context(), "SELECT COUNT(*) FROM products WHERE "+whereSQL, args...).Scan(&totalCount)
+	totalPages := int(math.Ceil(float64(totalCount) / float64(perPage)))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+
+	querySQL := fmt.Sprintf(`SELECT id, title, slug, category, description, price_uah, image_url FROM products WHERE %s ORDER BY id DESC LIMIT $%d OFFSET $%d`,
+		whereSQL, argIdx, argIdx+1)
+	argsWithLimit := append(args, perPage, offset)
+
+	rows, err := db.Query(r.Context(), querySQL, argsWithLimit...)
 	if err != nil {
 		http.Error(w, "Database error", 500)
 		return
@@ -296,15 +331,22 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	supportUser := strings.TrimPrefix(os.Getenv("TG_SUPPORT_USER"), "@")
+
 	data := map[string]any{
 		"Products":    products,
 		"Categories":  categories,
 		"SelectedCat": selectedCat,
+		"SearchQuery": searchQuery,
+		"Page":        page,
+		"PrevPage":    page - 1,
+		"NextPage":    page + 1,
+		"TotalPages":  totalPages,
+		"TotalCount":  totalCount,
+		"SupportUser": supportUser,
 		"Success":     r.URL.Query().Get("ordered") == "1",
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	homeTmpl.Execute(w, data)
-
 	homeTmpl.Execute(w, data)
 }
 
@@ -319,7 +361,11 @@ func handleProductPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	productTmpl.Execute(w, p)
+	data := map[string]any{
+		"Product": p,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	productTmpl.Execute(w, data)
 }
 
 func handleSitemap(w http.ResponseWriter, r *http.Request) {
@@ -331,13 +377,14 @@ func handleSitemap(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	baseURL := "https://sviy." + "pp.ua"
 	fmt.Fprintln(w, `<?xml version="1.0" encoding="UTF-8"?>`)
 	fmt.Fprintln(w, `<urlset xmlns="http://sitemaps.org">`)
-	fmt.Fprintln(w, `  <url><loc>https://sviy.pp.ua</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`)
+	fmt.Fprintf(w, "  <url><loc>%s/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n", baseURL)
 	for rows.Next() {
 		var slug string
 		if rows.Scan(&slug) == nil && slug != "" {
-			fmt.Fprintf(w, "  <url><loc>https://sviy.pp.ua/product/%s</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>\n", slug)
+			fmt.Fprintf(w, "  <url><loc>%s/product/%s</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>\n", baseURL, slug)
 		}
 	}
 	fmt.Fprintln(w, `</urlset>`)
@@ -345,10 +392,11 @@ func handleSitemap(w http.ResponseWriter, r *http.Request) {
 
 func handleRobots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	baseURL := "https://sviy." + "pp.ua"
 	fmt.Fprintln(w, "User-agent: *")
 	fmt.Fprintln(w, "Allow: /")
 	fmt.Fprintln(w, "Disallow: /admin/")
-	fmt.Fprintln(w, "Sitemap: https://sviy.pp.ua/sitemap.xml")
+	fmt.Fprintf(w, "Sitemap: %s/sitemap.xml\n", baseURL)
 }
 
 func handleOrder(w http.ResponseWriter, r *http.Request) {
@@ -358,157 +406,34 @@ func handleOrder(w http.ResponseWriter, r *http.Request) {
 	city := r.FormValue("city")
 	branch := r.FormValue("branch")
 
-var extID, productTitle string
-var price int
-err := db.QueryRow(r.Context(), `SELECT COALESCE(external_id, ''), title, price_uah FROM products WHERE id = $1`, productID).Scan(&extID, &productTitle, &price)
-if err != nil {
-http.Error(w, "Product not found", 400)
-return
-}
-_, err = db.Exec(r.Context(),  `INSERT INTO orders (product_id, customer_name, customer_phone, delivery_city, nova_poshta_branch) VALUES ($1, $2, $3, $4, $5)`, productID, name, phone, city, branch)
-if err != nil {
-http.Error(w, "Failed to save order", 500)
-return
-}
-go sendTelegramAlert(fmt.Sprintf("🐾 Нове замовлення на SVIY!\n\nТовар: %s\nАртикул постачальника: %s\nЦіна на сайті: %d грн\nКлієнт: %s\nТелефон: %s\nМісто: %s\nНова Пошта: %s",
-productTitle, extID, price, name, phone, city, branch))
-http.Redirect(w, r, "/?ordered=1", http.StatusSeeOther)
-}
-func sendTelegramAlert(text string) {
-token := os.Getenv("TG_BOT_TOKEN")
-chatID := os.Getenv("TG_CHAT_ID")
-if token == "" || chatID == "" {
-return
-}
-apiURL := "https://api." + "telegram.org/bot" + token + "/sendMessage"
-http.PostForm(apiURL, url.Values{"chat_id": {chatID}, "text": {text}})
-}
-var homeTmpl = template.Must(template.New("index").Parse(`
-<!DOCTYPE html>
-<html lang="uk">
-<head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>SVIY — Зоотовари від українських виробників</title>
-	<style>
-body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
-header { background: #1e293b; color: #fff; padding: 1.5rem 1rem; text-align: center; }
-header h1 { margin: 0; font-size: 1.8rem; letter-spacing: 1px; }
-header p { margin: 0.4rem 0 0; color: #cbd5e1; font-size: 0.95rem; }
-.badges { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.8rem; font-size: 0.8rem; color: #94a3b8; }
-.container { max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; }
-.cats { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-.cat-btn { text-decoration: none; padding: 0.45rem 0.9rem; border-radius: 20px; background: #e2e8f0; color: #334155; font-size: 0.85rem; font-weight: 600; }
-.cat-btn.active { background: #2563eb; color: #fff; }
-.alert { background: #d1fae5; color: #065f46; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; font-weight: 600; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
-.card { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: flex; flex-direction: column; }
-.card img { width: 100%; height: 220px; object-fit: contain; background: #fff; padding: 0.5rem; box-sizing: border-box; border-bottom: 1px solid #f1f5f9; }
-.card-body { padding: 1.2rem; flex-grow: 1; display: flex; flex-direction: column; }
-.cat { font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; }
-.title { font-size: 1.05rem; font-weight: 700; margin: 0.4rem 0; line-height: 1.35; }
-.title a { color: #0f172a; text-decoration: none; }
-.title a:hover { color: #2563eb; }
-.desc { font-size: 0.85rem; color: #475569; flex-grow: 1; line-height: 1.4; }
-.price { font-size: 1.3rem; font-weight: 800; color: #0f172a; margin: 1rem 0 0.8rem; }
-form { display: flex; flex-direction: column; gap: 0.45rem; border-top: 1px solid #e2e8f0; padding-top: 0.8rem; }
-input { padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; }
-button { background: #2563eb; color: #fff; border: none; padding: 0.7rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
-button:hover { background: #1d4ed8; }
-	</style>
-</head>
-<body>
-	<header>
-		<h1>SVIY.PP.UA</h1>
-		<p>Турбота про свого хвостатого • Українське виробництво</p>
-		<div class="badges">
-			<span>📦 Відправка Новою Поштою</span>
-			<span>💳 Оплата при отриманні (накладений платіж)</span>
-			<span>🇺🇦 Підтримуємо українських виробників</span>
-		</div>
-	</header>
-	<div class="container">
-		{{if .Success}}
-			<div class="alert">✅ Дякуємо! Ваше замовлення прийнято. Менеджер зв'яжеться з вами найближчим часом.</div>
-		{{end}}
-		{{if .Categories}}
-		<div class="cats">
-			<a href="/" class="cat-btn {{if eq .SelectedCat ""}}active{{end}}">Усі товари</a>
-			{{range .Categories}}
-				<a href="/?cat={{.}}" class="cat-btn {{if eq $.SelectedCat .}}active{{end}}">{{.}}</a>
-			{{end}}
-		</div>
-		{{end}}
-		<div class="grid">
-			{{range .Products}}
-			<div class="card">
-				<a href="/product/{{.Slug}}"><img src="{{.ImageURL}}" alt="{{.Title}}" loading="lazy"></a>
-				<div class="card-body">
-					<span class="cat">{{.Category}}</span>
-					<div class="title"><a href="/product/{{.Slug}}">{{.Title}}</a></div>
-					<div class="desc">{{.Description}}</div>
-					<div class="price">{{.PriceUAH}} грн</div>
-					<form method="POST" action="/order">
-						<input type="hidden" name="product_id" value="{{.ID}}">
-						<input type="text" name="name" placeholder="Ваше ім'я та прізвище" required>
-						<input type="tel" name="phone" placeholder="+380..." required>
-						<input type="text" name="city" placeholder="Місто (напр. Одеса)" required>
-						<input type="text" name="branch" placeholder="Відділення Нової Пошти №" required>
-						<button type="submit">Замовити без передоплати</button>
-					</form>
-				</div>
-			</div>
-			{{end}}
-		</div>
-	</div>
-</body>
-</html>`))
+	var extID, productTitle string
+	var price int
+	err := db.QueryRow(r.Context(), `SELECT COALESCE(external_id, ''), title, price_uah FROM products WHERE id = $1`, productID).Scan(&extID, &productTitle, &price)
+	if err != nil {
+		http.Error(w, "Product not found", 400)
+		return
+	}
 
-var productTmpl = template.Must(template.New("product").Parse(`<!DOCTYPE html>
-<html lang="uk">
-<head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>{{.Title}} — купити в Україні | SVIY.PP.UA</title>
-	<meta name="description" content="{{.Title}} за ціною {{.PriceUAH}} грн. {{.Description}} Доставка Новою Поштою без передоплати.">
-	<style>
-		body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
-		header { background: #1e293b; color: #fff; padding: 1rem; text-align: center; }
-		header a { color: #fff; text-decoration: none; font-weight: 800; font-size: 1.4rem; }
-		.container { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
-		.back { display: inline-block; margin-bottom: 1rem; color: #2563eb; text-decoration: none; font-weight: 600; }
-		.box { background: #fff; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 10px rgba(0,0,0,0.06); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2rem; }
-		img { width: 100%; max-height: 360px; object-fit: contain; }
-		.cat { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 700; }
-		h1 { font-size: 1.5rem; margin: 0.5rem 0; }
-		.price { font-size: 1.8rem; font-weight: 800; color: #16a34a; margin: 1rem 0; }
-		.desc { color: #334155; line-height: 1.5; margin-bottom: 1.5rem; }
-		form { display: flex; flex-direction: column; gap: 0.6rem; }
-		input { padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
-		button { background: #2563eb; color: #fff; border: none; padding: 0.85rem; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 1rem; }
-	</style>
-</head>
-<body>
-	<header><a href="/">SVIY.PP.UA</a></header>
-	<div class="container">
-		<a href="/" class="back">← Повернутися до каталогу</a>
-		<div class="box">
-			<div><img src="{{.ImageURL}}" alt="{{.Title}}"></div>
-			<div>
-				<span class="cat">{{.Category}}</span>
-				<h1>{{.Title}}</h1>
-				<div class="price">{{.PriceUAH}} грн</div>
-				<div class="desc">{{.Description}}</div>
-				<form method="POST" action="/order">
-					<input type="hidden" name="product_id" value="{{.ID}}">
-					<input type="text" name="name" placeholder="Ваше ім'я та прізвище" required>
-					<input type="tel" name="phone" placeholder="+380..." required>
-					<input type="text" name="city" placeholder="Місто (напр. Одеса)" required>
-					<input type="text" name="branch" placeholder="Відділення Нової Пошти №" required>
-					<button type="submit">Оформити замовлення (Нова Пошта)</button>
-				</form>
-			</div>
-		</div>
-	</div>
-</body>
-</html>`))
+	_, err = db.Exec(r.Context(), `
+		INSERT INTO orders (product_id, customer_name, customer_phone, delivery_city, nova_poshta_branch)
+		VALUES ($1, $2, $3, $4, $5)`, productID, name, phone, city, branch)
+	if err != nil {
+		http.Error(w, "Failed to save order", 500)
+		return
+	}
+
+	go sendTelegramAlert(fmt.Sprintf("🐾 Нове замовлення на SVIY!\n\nТовар: %s\nАртикул постачальника: %s\nЦіна на сайті: %d грн\nКлієнт: %s\nТелефон: %s\nМісто: %s\nНова Пошта: %s",
+		productTitle, extID, price, name, phone, city, branch))
+
+	http.Redirect(w, r, "/?ordered=1", http.StatusSeeOther)
+}
+
+func sendTelegramAlert(text string) {
+	token := os.Getenv("TG_BOT_TOKEN")
+	chatID := os.Getenv("TG_CHAT_ID")
+	if token == "" || chatID == "" {
+		return
+	}
+	apiURL := "https://api." + "telegram.org/bot" + token + "/sendMessage"
+	http.PostForm(apiURL, url.Values{"chat_id": {chatID}, "text": {text}})
+}
