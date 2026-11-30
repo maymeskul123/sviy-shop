@@ -185,8 +185,8 @@ func syncXMLFeed(ctx context.Context, feedURL string) (int, error) {
 		}
 
 		imgURL := "https://placehold.co"
-		if len(offer.Pictures) > 0 && strings.TrimSpace(offer.Pictures) != "" {
-			imgURL = strings.TrimSpace(offer.Pictures)
+		if len(offer.Pictures) > 0 && strings.TrimSpace(offer.Pictures[0]) != "" {
+			imgURL = strings.TrimSpace(offer.Pictures[0])
 		}
 
 		retailFloat := offer.Price * (1.0 + markup/100.0)
