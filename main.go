@@ -115,7 +115,7 @@ func sendTelegramAlert(text string) {
 	if token == "" || chatID == "" {
 		return
 	}
-	apiURL := fmt.Sprintf("https://telegram.org", token)
+	apiURL := fmt.Sprintf("https://telegram.org", torken)	
 	http.PostForm(apiURL, url.Values{"chat_id": {chatID}, "text": {text}})
 }
 
