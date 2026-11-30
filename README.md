@@ -1,31 +1,21 @@
-# SVIY.PP.UA — Нишевый зоомагазин (Украина, дропшиппинг)
+# SVIY.PP.UA — Интернет-магазин зоотоваров (Go + PostgreSQL)
 
-## 1. Бизнес-концепция
-- **Домен:** sviy.pp.ua (регистратор NIC.UA, делегирован на NS-серверы Cloudflare).
-- **Ниша:** Товары для домашних животных от украинских производителей (ортопедические лежаки, автогамаки, натуральные сушеные лакомства, игрушки) по модели дропшиппинг без закупки на склад.
-- **Бюджет инфраструктуры:** 0 грн / $0 в месяц.
+## Статус проекта (Запущен и работает в продакшене)
+- **Витрина:** sviy.pp.ua (SSL Full + CDN через Cloudflare).
+- **Backend:** Go 1.25 (multi-stage Dockerfile на Render, регион Frankfurt).
+- **База данных:** PostgreSQL (Neon, регион Frankfurt, таблицы `products` и `orders`).
+- **Каталог:** Автосинхронизация XML/YML-фида (1 143 товара, наценка `MARKUP_PERCENT=0`, цены по РРЦ поставщика).
+- **Уведомления:** Telegram-бот (`TG_BOT_TOKEN` + `TG_CHAT_ID`) мгновенно присылает заказы с артикулом поставщика.
+- **Мониторинг и SEO:** Пингер `/health` каждые 5 минут (UptimeRobot); отдельные страницы `/product/{slug}`, `sitemap.xml` и `robots.txt` добавлены в Google Search Console.
 
-## 2. Текущий технический стек (всё запущено и работает)
-- **Backend:** Go 1.25 (`net/http`, `html/template`, `://github.com`), упакован в multi-stage `Dockerfile` (Alpine).
-- **База данных:** PostgreSQL на **Neon.tech** (проект `sviy-shop`, регион `AWS Europe Central 1 / Frankfurt`, включен `Connection pooling`).
-  - Таблица `products`: `id`, `external_id`, `title`, `slug`, `category`, `description`, `price_uah`, `image_url`, `in_stock`, `created_at`.
-  - Таблица `orders`: `id`, `product_id`, `customer_name`, `customer_phone`, `delivery_city`, `nova_poshta_branch`, `status`, `created_at`.
-- **Хостинг:** **Render.com** (Web Service `sviy-shop`, регион `Frankfurt (EU Central)`, тариф `Free $0/month`, ручной деплой через `Manual Deploy -> Deploy latest commit`).
-  - Переменные окружения (Environment Variables) в Render:
-    - `DATABASE_URL` — строка подключения к Neon (не хранить в коде!).
-    - `TG_BOT_TOKEN` — токен Telegram-бота (запланировано).
-    - `TG_CHAT_ID` — личный ID владельца в Telegram (запланировано).
-- **DNS и SSL:** **Cloudflare**
-  - Записи `CNAME` для `@` и `www` направлены на `sviy-shop.onrender.com` (Proxy status: `Proxied`).
-  - Режим шифрования: `SSL/TLS -> Overview -> Full`.
+## Переменные окружения на Render (Environment)
+- `DATABASE_URL` — строка подключения к Neon PostgreSQL
+- `TG_BOT_TOKEN` — токен Telegram-бота
+- `TG_CHAT_ID` — личный ID владельца в Telegram
+- `FEED_URL` — ссылка на XML-фид поставщика
+- `MARKUP_PERCENT` — `0` (работаем по РРЦ поставщика)
+- `ADMIN_KEY` — секретный ключ для ручной синхронизации `/admin/sync?key=...`
 
-## 3. Что уже реализовано в коде (`main.go`)
-- Эндпоинт здоровья `GET /health` (для пингера UptimeRobot).
-- Главная витрина `GET /` с выводом товаров из PostgreSQL.
-- Прием заявок `POST /order` (сохранение в таблицу `orders` + фоновая отправка уведомления в Telegram через `sendTelegramAlert`).
-
-## 4. План дальнейших доработок (Roadmap)
-1. **Telegram-уведомления и анти-сон:** создать бота в `@BotFather`, узнать ID в `@userinfobot`, прописать `TG_BOT_TOKEN` и `TG_CHAT_ID` в Render; добавить `/health` в UptimeRobot (интервал 5 мин).
-2. **SEO-архитектура:** добавить в `main.go` отдельные страницы товаров `GET /product/{slug}` с микроразметкой `Schema.org/Product`, динамический `GET /sitemap.xml` и `GET /robots.txt`, зарегистрировать сайт в Google Search Console.
-3. **Автоматизация каталога:** написать фоновую горутину-парсер YML/XML-фидов украинских дроп-поставщиков (`encoding/xml`) с автоматической наценкой и обновлением остатков.
-4. **Трафик без бюджета:** размещение топ-позиций на OLX, короткие видео в TikTok/Reels/Shorts, локальные чаты Одессы.
+## План на следующие сессии
+1. **Маркетинг без бюджета:** выложить топ-лежаки и игрушки на OLX, в одесские чаты и снять первые короткие видео для TikTok/Reels со ссылкой на сайт.
+2. **Улучшение UX:** вынести HTML-шаблоны в отдельные файлы (`//go:embed`), добавить строку поиска по товарам, пагинацию по страницам и футер с контактами.
