@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>SVIY — Зоотовари від українських виробників</title>
+	<meta name="description" content="Зоотовари для собак та котів від українських виробників. Лежаки, ласощі, іграшки та догляд з доставкою Новою Поштою без передоплати.">
+	<style>
+		body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+		header { background: #1e293b; color: #fff; padding: 1.5rem 1rem; text-align: center; }
+		header h1 { margin: 0; font-size: 1.8rem; letter-spacing: 1px; }
+		header h1 a { color: #fff; text-decoration: none; }
+		header p { margin: 0.4rem 0 0; color: #cbd5e1; font-size: 0.95rem; }
+		.badges { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.8rem; font-size: 0.8rem; color: #94a3b8; }
+		.container { max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; }
+		.search-bar { display: flex; gap: 0.5rem; margin-bottom: 1.2rem; }
+		.search-bar input { flex-grow: 1; padding: 0.75rem 1rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; background: #fff; }
+		.search-bar button { padding: 0.75rem 1.4rem; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+		.cats { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+		.cat-btn { text-decoration: none; padding: 0.45rem 0.9rem; border-radius: 20px; background: #e2e8f0; color: #334155; font-size: 0.85rem; font-weight: 600; }
+		.cat-btn.active { background: #2563eb; color: #fff; }
+		.meta-info { font-size: 0.85rem; color: #64748b; margin-bottom: 1rem; }
+		.alert { background: #d1fae5; color: #065f46; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; font-weight: 600; }
+		.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+		.card { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: flex; flex-direction: column; }
+		.card img { width: 100%; height: 220px; object-fit: contain; background: #fff; padding: 0.5rem; box-sizing: border-box; border-bottom: 1px solid #f1f5f9; }
+		.card-body { padding: 1.2rem; flex-grow: 1; display: flex; flex-direction: column; }
+		.cat { font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; }
+		.title { font-size: 1.05rem; font-weight: 700; margin: 0.4rem 0; line-height: 1.35; }
+		.title a { color: #0f172a; text-decoration: none; }
+		.title a:hover { color: #2563eb; }
+		.desc { font-size: 0.85rem; color: #475569; flex-grow: 1; line-height: 1.4; }
+		.price { font-size: 1.3rem; font-weight: 800; color: #0f172a; margin: 1rem 0 0.8rem; }
+		.order-form { display: flex; flex-direction: column; gap: 0.45rem; border-top: 1px solid #e2e8f0; padding-top: 0.8rem; }
+		.order-form input { padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; }
+		.order-form button { background: #2563eb; color: #fff; border: none; padding: 0.7rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+		.order-form button:hover { background: #1d4ed8; }
+		.pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin: 2.5rem 0; }
+		.page-btn { padding: 0.6rem 1.2rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: #0f172a; font-weight: 600; display: inline-flex; align-items: center; }
+		.page-btn:hover { background: #f1f5f9; }
+		footer { background: #1e293b; color: #cbd5e1; padding: 2rem 1rem; margin-top: 3rem; font-size: 0.9rem; }
+		.footer-inner { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
+		footer h3 { color: #fff; margin: 0 0 0.6rem; font-size: 1rem; }
+		footer a { color: #60a5fa; text-decoration: none; }
+	</style>
+</head>
+<body>
+	<header>
+		<h1><a href="/">SVIY.PP.UA</a></h1>
+		<p>Турбота про свого хвостатого • Українське виробництво</p>
+		<div class="badges">
+			<span>📦 Відправка Новою Поштою</span>
+			<span>💳 Оплата при отриманні (накладений платіж)</span>
+			<span>🇺🇦 Підтримуємо українських виробників</span>
+		</div>
+	</header>
+	<div class="container">
+		{{if .Success}}
+			<div class="alert">✅ Дякуємо! Ваше замовлення прийнято. Менеджер зв'яжеться з вами найближчим часом.</div>
+		{{end}}
+		<form class="search-bar" method="GET" action="/">
+			{{if .SelectedCat}}<input type="hidden" name="cat" value="{{.SelectedCat}}">{{end}}
+			<input type="text" name="q" value="{{.SearchQuery}}" placeholder="Пошук товарів (напр. лежак, іграшка, миска...)">
+			<button type="submit">Знайти</button>
+			{{if or .SearchQuery .SelectedCat}}<a href="/" class="page-btn">Скинути</a>{{end}}
+		</form>
+		{{if .Categories}}
+		<div class="cats">
+			<a href="/" class="cat-btn {{if eq .SelectedCat ""}}active{{end}}">Усі товари</a>
+			{{range .Categories}}
+				<a href="/?cat={{.}}" class="cat-btn {{if eq $.SelectedCat .}}active{{end}}">{{.}}</a>
+			{{end}}
+		</div>
+		{{end}}
+		<div class="meta-info">Знайдено товарів: <strong>{{.TotalCount}}</strong> (сторінка {{.Page}} з {{.TotalPages}})</div>
+		<div class="grid">
+			{{range .Products}}
+			<div class="card">
+				<a href="/product/{{.Slug}}"><img src="{{.ImageURL}}" alt="{{.Title}}" loading="lazy"></a>
+				<div class="card-body">
+					<span class="cat">{{.Category}}</span>
+					<div class="title"><a href="/product/{{.Slug}}">{{.Title}}</a></div>
+					<div class="desc">{{.Description}}</div>
+					<div class="price">{{.PriceUAH}} грн</div>
+					<form class="order-form" method="POST" action="/order">
+						<input type="hidden" name="product_id" value="{{.ID}}">
+						<input type="text" name="name" placeholder="Ваше ім'я та прізвище" required>
+						<input type="tel" name="phone" placeholder="+380..." required>
+						<input type="text" name="city" placeholder="Місто (напр. Одеса)" required>
+						<input type="text" name="branch" placeholder="Відділення Нової Пошти №" required>
+						<button type="submit">Замовити без передоплати</button>
+					</form>
+				</div>
+			</div>
+			{{end}}
+		</div>
+		{{if gt .TotalPages 1}}
+		<div class="pagination">
+			{{if gt .Page 1}}
+				<a class="page-btn" href="/?page={{.PrevPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">← Попередня</a>
+			{{end}}
+			<span>Сторінка {{.Page}} з {{.TotalPages}}</span>
+			{{if lt .Page .TotalPages}}
+				<a class="page-btn" href="/?page={{.NextPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">Наступна →</a>
+			{{end}}
+		</div>
+		{{end}}
+	</div>
+	<footer>
+		<div class="footer-inner">
+			<div>
+				<h3>SVIY.PP.UA</h3>
+				<p>Онлайн-магазин якісних зоотоварів від українських виробників з доставкою по всій Україні.</p>
+			</div>
+			<div>
+				<h3>Доставка та оплата</h3>
+				<p>Відправка Новою Поштою протягом 1–2 робочих днів. Оплата при отриманні у відділенні (накладений платіж) без передоплати.</p>
+			</div>
+			<div>
+				<h3>Гарантія та зв'язок</h3>
+				<p>Обмін та повернення товару належної якості протягом 14 днів відповідно до законодавства України.</p>
+				{{if .SupportUser}}<p>Консультація в Telegram: <a href="https://t.me{{.SupportUser}}" target="_blank">@{{.SupportUser}}</a></p>{{end}}
+			</div>
+		</div>
+	</footer>
+</body>
+</html>
