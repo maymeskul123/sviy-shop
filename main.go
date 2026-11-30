@@ -10,7 +10,7 @@ import (
 	"os"
 	"strconv"
 
-	"://github.com"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Product struct {
@@ -115,7 +115,7 @@ func sendTelegramAlert(text string) {
 	if token == "" || chatID == "" {
 		return
 	}
-	apiURL := fmt.Sprintf("https://telegram.org", torken)	
+	apiURL := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", token)	
 	http.PostForm(apiURL, url.Values{"chat_id": {chatID}, "text": {text}})
 }
 
