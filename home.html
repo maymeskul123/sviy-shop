@@ -38,6 +38,7 @@
 		.pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin: 2.5rem 0; }
 		.page-btn { padding: 0.6rem 1.2rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: #0f172a; font-weight: 600; display: inline-flex; align-items: center; }
 		.page-btn:hover { background: #f1f5f9; }
+		.page-btn.active { background: #2563eb; color: #fff; border-color: #2563eb; }
 		footer { background: #1e293b; color: #cbd5e1; padding: 2rem 1rem; margin-top: 3rem; font-size: 0.9rem; }
 		.footer-inner { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
 		footer h3 { color: #fff; margin: 0 0 0.6rem; font-size: 1rem; }
@@ -94,14 +95,24 @@
 			</div>
 			{{end}}
 		</div>
-		{{if gt .TotalPages 1}}
-		<div class="pagination">
+				{{if gt .TotalPages 1}}
+		<div class="pagination" style="flex-wrap: wrap; gap: 0.4rem;">
 			{{if gt .Page 1}}
-				<a class="page-btn" href="/?page={{.PrevPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">← Попередня</a>
+				<a class="page-btn" href="/?page={{.PrevPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">←</a>
 			{{end}}
-			<span>Сторінка {{.Page}} з {{.TotalPages}}</span>
+			{{if .ShowFirst}}
+				<a class="page-btn" href="/?page=1{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">1</a>
+				<span>...</span>
+			{{end}}
+			{{range .PageNumbers}}
+				<a class="page-btn {{if eq $.Page .}}active{{end}}" href="/?page={{.}}{{if $.SelectedCat}}&cat={{$.SelectedCat}}{{end}}{{if $.SearchQuery}}&q={{$.SearchQuery}}{{end}}">{{.}}</a>
+			{{end}}
+			{{if .ShowLast}}
+				<span>...</span>
+				<a class="page-btn" href="/?page={{.TotalPages}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">{{.TotalPages}}</a>
+			{{end}}
 			{{if lt .Page .TotalPages}}
-				<a class="page-btn" href="/?page={{.NextPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">Наступна →</a>
+				<a class="page-btn" href="/?page={{.NextPage}}{{if .SelectedCat}}&cat={{.SelectedCat}}{{end}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}">→</a>
 			{{end}}
 		</div>
 		{{end}}
